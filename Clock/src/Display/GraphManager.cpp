@@ -7,8 +7,8 @@
 
 namespace {
 
-const int GRAPH_TOP = 414;
-const int GRAPH_BOTTOM = 609;
+const int GRAPH_TOP = 464;
+const int GRAPH_BOTTOM = 659;
 const int GRAPH_DIVISIONS = 5;
 // TimeManager zwraca Unix UTC; historia używa sekund od 01.01.2000.
 const int64_t UNIX_TO_2000_SECONDS = 946684800LL;

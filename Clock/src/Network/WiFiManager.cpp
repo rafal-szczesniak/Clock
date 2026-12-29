@@ -23,6 +23,8 @@ static bool staUseDhcp = true;
 static String staIp, staMask, staGateway, staDns1, staDns2;
 
 static unsigned long lastStaAttempt = 0;
+static bool wifiScanInProgress = false;
+static bool resumeStaAfterScan = false;
 
 static const unsigned long STA_RETRY_INTERVAL = 15000UL;
 
@@ -202,6 +204,12 @@ void handleWiFiManager() {
         return;
     }
 
+    // Nie rozpoczynaj ponownego laczenia STA w trakcie skanowania.
+    // ESP32 nie powinien jednoczesnie inicjowac polaczenia i skanowania.
+    if (wifiScanInProgress) {
+        return;
+    }
+
     if (WiFi.status() != WL_CONNECTED) {
 
         if (millis() - lastStaAttempt >= STA_RETRY_INTERVAL) {
@@ -278,6 +286,10 @@ bool isWiFiSTAConnected() {
 
     return staEnabled && staConfigured &&
            WiFi.status() == WL_CONNECTED;
+}
+
+bool isWiFiAPClientConnected() {
+    return apActive && WiFi.softAPgetStationNum() > 0;
 }
 
 
@@ -396,29 +408,71 @@ bool isWiFiSTAEnabled() {
 bool startWiFiScan() {
     int currentScan = WiFi.scanComplete();
     if (currentScan == WIFI_SCAN_RUNNING) {
+        wifiScanInProgress = true;
         return true;
     }
+
     WiFi.scanDelete();
-    // Skanowanie wymaga interfejsu STA. Przy aktywnym AP używamy
-    // tymczasowo AP+STA, nie wyłączając sieci udostępnianej telefonowi.
+    wifiScanInProgress = false;
+    resumeStaAfterScan = false;
+
+    // Skanowanie wymaga interfejsu STA. Tryb AP+STA pozwala utrzymac
+    // polaczenie telefonu z wlasnym punktem dostepowym Inkplate.
     if (apActive) WiFi.mode(WIFI_AP_STA);
     else WiFi.mode(WIFI_STA);
+    delay(150);
 
-    int result = WiFi.scanNetworks(true, true);
-    if (result == WIFI_SCAN_FAILED) {
-        if (!staEnabled) {
-            if (apActive) WiFi.mode(WIFI_AP);
-            else WiFi.mode(WIFI_OFF);
-        }
-        Serial.println("WiFi scan: nie udalo sie uruchomic skanowania");
-        return false;
+    // Gdy STA wlasnie probuje laczyc sie z routerem, ESP32 moze odrzucic
+    // start skanowania (ESP_ERR_WIFI_STATE). Wstrzymujemy tylko probe STA;
+    // AP pozostaje aktywny, a polaczenie STA wznowimy po skanowaniu.
+    if (staEnabled && staConfigured && WiFi.status() != WL_CONNECTED) {
+        WiFi.disconnect(false, false);
+        resumeStaAfterScan = true;
+        delay(150);
     }
-    Serial.println("WiFi scan: rozpoczęto skanowanie asynchroniczne");
-    return true;
+
+    // Krotkie ponowienia pomagaja po zmianie trybu Wi-Fi lub zakonczeniu
+    // poprzedniej operacji radiowej.
+    for (int attempt = 0; attempt < 3; ++attempt) {
+        int result = WiFi.scanNetworks(true, true);
+        if (result != WIFI_SCAN_FAILED) {
+            wifiScanInProgress = true;
+            Serial.println("WiFi scan: rozpoczęto skanowanie asynchroniczne");
+            return true;
+        }
+        Serial.print("WiFi scan: nie udalo sie uruchomic (proba ");
+        Serial.print(attempt + 1);
+        Serial.println("/3)");
+        delay(300);
+        WiFi.scanDelete();
+    }
+
+    // Przywracamy STA rowniez wtedy, gdy skanowania nie udalo sie uruchomic.
+    if (resumeStaAfterScan) {
+        applySTAAddressConfig();
+        WiFi.begin(staSsid.c_str(), staPassword.c_str());
+        lastStaAttempt = millis();
+        resumeStaAfterScan = false;
+    }
+    if (!staEnabled) {
+        if (apActive) WiFi.mode(WIFI_AP);
+        else WiFi.mode(WIFI_OFF);
+    }
+    return false;
 }
 
 void finishWiFiScan() {
     WiFi.scanDelete();
+    wifiScanInProgress = false;
+
+    if (resumeStaAfterScan && staEnabled && staConfigured) {
+        applySTAAddressConfig();
+        WiFi.begin(staSsid.c_str(), staPassword.c_str());
+        lastStaAttempt = millis();
+        resumeStaAfterScan = false;
+        Serial.println("WiFi STA: wznowiono laczenie po skanowaniu");
+    }
+
     if (!staEnabled) {
         if (apActive) WiFi.mode(WIFI_AP);
         else WiFi.mode(WIFI_OFF);

@@ -248,6 +248,27 @@ void loop() {
     // Obsluga Wi-Fi
     handleWiFiManager();
 
+    // Ikony odzwierciedlaja rzeczywisty stan polaczen.
+    // Zmiana któregokolwiek stanu powoduje pelne odswiezenie ekranu.
+    static bool lastApIconState = false;
+    static bool lastStaIconState = false;
+    const bool apIconState = isWiFiAPClientConnected();
+    const bool staIconState = isWiFiSTAConnected();
+
+    if (apIconState != lastApIconState || staIconState != lastStaIconState) {
+        lastApIconState = apIconState;
+        lastStaIconState = staIconState;
+        setNetworkIconStates(apIconState, staIconState);
+
+        RtcDateTime networkViewTime;
+        if (readRtcDateTime(display, networkViewTime)) {
+            // drawClockScreen respektuje aktywny tryb cyfrowy/analogowy.
+            drawClockScreen(display, networkViewTime);
+            lastDisplayedSecond = networkViewTime.second;
+            lastClockUpdate = millis();
+        }
+    }
+
     // Obsluga serwera WWW
     handleWebServer();
 

@@ -475,6 +475,17 @@ static void handleRoot() {
     String savedIp, savedMask, savedGateway, savedDns1, savedDns2;
     getWiFiSTAStaticConfig(staDhcpSaved, savedIp, savedMask, savedGateway, savedDns1, savedDns2);
 
+    // Gdy STA korzysta z DHCP i jest polaczone z routerem, pokaz w polach
+    // statycznej konfiguracji aktualne parametry otrzymane z serwera DHCP.
+    // Uzytkownik moze je od razu wykorzystac po odznaczeniu DHCP.
+    if (staDhcpSaved && WiFi.status() == WL_CONNECTED) {
+        savedIp = WiFi.localIP().toString();
+        savedMask = WiFi.subnetMask().toString();
+        savedGateway = WiFi.gatewayIP().toString();
+        savedDns1 = WiFi.dnsIP(0).toString();
+        savedDns2 = WiFi.dnsIP(1).toString();
+    }
+
     String html;
     html.reserve(18000);
 
