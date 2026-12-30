@@ -21,6 +21,7 @@ const char* getWiFiStatusText();
 
 bool isWiFiAPActive();
 bool isWiFiSTAConnected();
+bool isWiFiAPClientConnected();
 
 String getWiFiAPSSID();
 String getWiFiSTA_SSID();

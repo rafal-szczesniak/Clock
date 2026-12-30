@@ -10,6 +10,7 @@ void initDisplayManager();
 
 void setDisplayWeatherData(const WeatherData &data);
 void setAnalogDisplayMode(bool enabled);
+void setNetworkIconStates(bool apClientConnected, bool staConnected);
 
 void drawClockScreen(
     Inkplate &display,

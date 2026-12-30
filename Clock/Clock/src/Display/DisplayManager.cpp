@@ -9,6 +9,56 @@
 static WeatherData displayWeatherData;
 static bool displayWeatherDataAvailable = false;
 static bool analogDisplayMode = false;
+static bool networkApIconActive = false;
+static bool networkStaIconActive = false;
+
+// Piktogramy AP i STA (32x32 px, 1-bit).
+static const uint8_t apIconBitmap[] PROGMEM = {
+  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+  0x00, 0x00, 0x00, 0x00, 0x00, 0x0F, 0xF0, 0x00,
+  0x00, 0x3F, 0xFE, 0x00, 0x00, 0xFC, 0x1F, 0x00,
+  0x01, 0xE0, 0x07, 0xC0, 0x03, 0x80, 0x01, 0xE0,
+  0x07, 0x07, 0xF0, 0xF0, 0x0E, 0x1F, 0xF8, 0x70,
+  0x0E, 0x3C, 0x3E, 0x38, 0x1C, 0x70, 0x0F, 0x18,
+  0x18, 0xE0, 0x07, 0x1C, 0x18, 0xE3, 0xC3, 0x9C,
+  0x38, 0xC7, 0xE3, 0x8C, 0x39, 0xC7, 0xF1, 0x8C,
+  0x39, 0xCF, 0xF1, 0x8C, 0x39, 0xCF, 0xF1, 0x8C,
+  0x39, 0xC7, 0xF1, 0x8C, 0x38, 0xC3, 0xE3, 0x8C,
+  0x18, 0xE0, 0x03, 0x1C, 0x1C, 0x71, 0x87, 0x18,
+  0x1C, 0x71, 0xCE, 0x38, 0x0E, 0x03, 0xC0, 0x38,
+  0x07, 0x03, 0xC0, 0x70, 0x07, 0x03, 0xC0, 0xE0,
+  0x03, 0x03, 0xE0, 0x40, 0x00, 0x03, 0xE0, 0x00,
+  0x00, 0x03, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00,
+  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+};
+
+static const uint8_t staIconBitmap[] PROGMEM = {
+  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+  0x00, 0x07, 0x80, 0x00, 0x00, 0x7F, 0xF8, 0x00,
+  0x01, 0xFF, 0xFF, 0x00, 0x07, 0xF0, 0x1F, 0x80,
+  0x0F, 0x80, 0x03, 0xE0, 0x1E, 0x0F, 0xC0, 0xF0,
+  0x38, 0x7F, 0xF8, 0x70, 0x30, 0xFF, 0xFE, 0x30,
+  0x03, 0xE0, 0x1F, 0x00, 0x07, 0x80, 0x07, 0x80,
+  0x07, 0x0F, 0xC3, 0x80, 0x00, 0x3F, 0xF0, 0x00,
+  0x00, 0x7F, 0xF8, 0x00, 0x00, 0x70, 0x1C, 0x00,
+  0x00, 0x60, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00,
+  0x00, 0x07, 0x80, 0x00, 0x00, 0x07, 0xC0, 0x00,
+  0x00, 0x0F, 0xC0, 0x00, 0x00, 0x07, 0xC0, 0x00,
+  0x00, 0x03, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00,
+  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+};
+
+// Rysuj ikony zawsze w tych samych miejscach; nieaktywna ikona jest biala.
+static void drawNetworkStatusIcons(Inkplate& d) {
+  d.drawBitmap(1160, 680, apIconBitmap, 32, 32,
+               networkApIconActive ? BLACK : WHITE);
+  d.drawBitmap(1200, 680, staIconBitmap, 32, 32,
+               networkStaIconActive ? BLACK : WHITE);
+}
+
 
 // ==========================================
 // NAZWY MIESIĘCY I DNI TYGODNIA
@@ -196,6 +246,39 @@ static void drawThickLine(
       y1 + offset,
       x2,
       y2 + offset,
+      BLACK);
+  }
+}
+
+static void drawThickRadialTick(
+  Inkplate& display,
+  int x1,
+  int y1,
+  int x2,
+  int y2,
+  int thickness) {
+  if (thickness < 1) thickness = 1;
+
+  const float dx = static_cast<float>(x2 - x1);
+  const float dy = static_cast<float>(y2 - y1);
+  const float length = sqrtf(dx * dx + dy * dy);
+
+  if (length < 1.0f) return;
+
+  for (int i = 0; i < thickness; ++i) {
+    const int offset = i - thickness / 2;
+
+    const int offsetX = static_cast<int>(
+      lroundf((-dy / length) * offset));
+
+    const int offsetY = static_cast<int>(
+      lroundf((dx / length) * offset));
+
+    display.drawLine(
+      x1 + offsetX,
+      y1 + offsetY,
+      x2 + offsetX,
+      y2 + offsetY,
       BLACK);
   }
 }
@@ -1071,6 +1154,9 @@ static void renderClockScreen(
     screenWidth,
     screenHeight,
     displayWeatherData);
+
+  // Stan połączeń AP/STA – pozycje ikon są stałe w obu widokach.
+  drawNetworkStatusIcons(display);
 }
 
 // ==========================================
@@ -1187,6 +1273,11 @@ void setDisplayWeatherData(const WeatherData& data) {
 
 void setAnalogDisplayMode(bool enabled) {
   analogDisplayMode = enabled;
+}
+
+void setNetworkIconStates(bool apClientConnected, bool staConnected) {
+  networkApIconActive = apClientConnected;
+  networkStaIconActive = staConnected;
 }
 
 void initDisplayManager() {
@@ -1418,11 +1509,60 @@ static void drawGauge(Inkplate& d, int cx, int cy, int radius, float value, floa
   d.setTextSize(4);
   d.getTextBounds(valueText, 0, 0, &bx, &by, &bw, &bh);
   const int valueX = cx - (int)bw / 2;
-  const int valueY = cy + radius + 2;
+  const int valueY = cy + radius - 25;
+//  const int valueY = cy + radius + 2;
+  d.setCursor(valueX, valueY - 1);
+  d.print(valueText);
+  d.setCursor(valueX - 1, valueY);
+  d.print(valueText);
   d.setCursor(valueX, valueY);
   d.print(valueText);
   d.setCursor(valueX + 1, valueY);
   d.print(valueText);
+  d.setCursor(valueX, valueY + 1);
+  d.print(valueText);
+}
+
+static void drawGaugeStatistics(
+  Inkplate& d,
+  int x,
+  int y,
+  float maximum,
+  float average,
+  float minimum,
+  bool valid,
+  const char* unit) {
+
+  char maxText[24];
+  char avgText[24];
+  char minText[24];
+
+  if (valid) {
+    snprintf(maxText, sizeof(maxText), "%.1f %s", maximum, unit);
+    snprintf(avgText, sizeof(avgText), " %.1f %s", average, unit);
+    snprintf(minText, sizeof(minText), "  %.1f %s", minimum, unit);
+  } else {
+    snprintf(maxText, sizeof(maxText), "MAX");
+    snprintf(avgText, sizeof(avgText), "AVG");
+    snprintf(minText, sizeof(minText), "MIN");
+  }
+
+  d.setFont(nullptr);
+  d.setTextColor(BLACK);
+  d.setTextSize(3);
+
+  d.setCursor(x, y);
+  d.print(maxText);
+
+  d.setCursor(x-1, y + 35);
+  d.print(avgText);
+  d.setCursor(x, y + 35);
+  d.print(avgText);
+  d.setCursor(x+1, y + 35);
+  d.print(avgText);
+
+  d.setCursor(x, y + 70);
+  d.print(minText);
 }
 
 static void renderAnalogClock(Inkplate& d, const RtcDateTime& dt, const WeatherData& data) {
@@ -1441,14 +1581,7 @@ static void renderAnalogClock(Inkplate& d, const RtcDateTime& dt, const WeatherD
     const int x2 = cx + (int)lround((r - 36) * cos(a));
     const int y2 = cy + (int)lround((r - 36) * sin(a));
 
-    drawThickLine(d, x1, y1, x2, y2, 4);
-
-    //    const bool major = (i % 3 == 0);
-    //    const int x1 = cx + (int)lround((r - 18) * cos(a));
-    //    const int y1 = cy + (int)lround((r - 18) * sin(a));
-    //    const int x2 = cx + (int)lround((r - (major ? 52 : 36)) * cos(a));
-    //    const int y2 = cy + (int)lround((r - (major ? 52 : 36)) * sin(a));
-    //    drawThickLine(d, x1, y1, x2, y2, major ? 7 : 4);
+    drawThickRadialTick(d, x1, y1, x2, y2, 4);
 
     // Cyfry godzinowe, pogrubione przez podwójne rysowanie.
     char hourLabel[3];
@@ -1475,11 +1608,13 @@ static void renderAnalogClock(Inkplate& d, const RtcDateTime& dt, const WeatherD
   int sx = cx + (int)lround((r * 0.86f) * cos(secondA * PI / 180.0f));
   int sy = cy + (int)lround((r * 0.86f) * sin(secondA * PI / 180.0f));
   drawThickLine(d, cx, cy, hx, hy, 15);
-  drawThickLine(d, cx, cy, mx, my, 7);
+  // Wskazowka minutowa: grubosc prowadzona prostopadle do jej osi,
+  // aby pozostawala jednakowa rowniez przy pionowym ustawieniu (12/6).
+  drawThickRadialTick(d, cx, cy, mx, my, 7);
   drawThickLine(d, cx, cy, sx, sy, 2);
   d.drawCircle(cx, cy, 11, BLACK);
   d.fillCircle(cx, cy, 6, BLACK);
-  d.setTextSize(4);
+  d.setTextSize(5);
   char timeText[8];
   snprintf(timeText, sizeof(timeText), "%02u:%02u", dt.hour, dt.minute);
   int16_t x1, y1;
@@ -1487,12 +1622,17 @@ static void renderAnalogClock(Inkplate& d, const RtcDateTime& dt, const WeatherD
   d.getTextBounds(timeText, 0, 0, &x1, &y1, &tw, &th);
 
   const int timeX = cx - (int)tw / 2;
-  const int timeY = cy + 105;
+  const int timeY = cy + 75;
 
+  d.setCursor(timeX, timeY-1);
+  d.print(timeText);
+  d.setCursor(timeX - 1, timeY);
+  d.print(timeText);
   d.setCursor(timeX, timeY);
   d.print(timeText);
-
   d.setCursor(timeX + 1, timeY);
+  d.print(timeText);
+  d.setCursor(timeX, timeY+1);
   d.print(timeText);
 
   float temp = NAN, humidity = NAN;
@@ -1502,9 +1642,19 @@ static void renderAnalogClock(Inkplate& d, const RtcDateTime& dt, const WeatherD
   }
 
   // Liczniki są wyśrodkowane w prawym panelu; temperatura jest nieco wyżej.
-  const int rightPanelCenterX = 1000;
+  const int rightPanelCenterX = 900;
   drawGauge(d, rightPanelCenterX, 180, 125, temp, 10.0f, 50.0f, "T", "C");
   drawGauge(d, rightPanelCenterX, 520, 125, humidity, 20.0f, 70.0f, "H", "%");
+  
+  // Statystyki temperatury – po prawej stronie licznika.
+  drawGaugeStatistics(d, 1100, 125, data.tempMax, data.tempAverage, data.tempMin, data.tempStatisticsValid, "C");
+  
+  // Statystyki wilgotności – po prawej stronie licznika.
+  drawGaugeStatistics(d, 1100, 465, data.humMax, data.humAverage, data.humMin, data.humStatisticsValid, "%");
+
+  // Stan połączeń AP/STA – pozycje ikon są stałe w obu widokach.
+  drawNetworkStatusIcons(d);
+
 
   // Dzień tygodnia i data – dwa wiersze,
   // wyrównane do prawej krawędzi x = 720 px.
