@@ -1510,7 +1510,6 @@ static void drawGauge(Inkplate& d, int cx, int cy, int radius, float value, floa
   d.getTextBounds(valueText, 0, 0, &bx, &by, &bw, &bh);
   const int valueX = cx - (int)bw / 2;
   const int valueY = cy + radius - 25;
-//  const int valueY = cy + radius + 2;
   d.setCursor(valueX, valueY - 1);
   d.print(valueText);
   d.setCursor(valueX - 1, valueY);
@@ -1607,7 +1606,9 @@ static void renderAnalogClock(Inkplate& d, const RtcDateTime& dt, const WeatherD
   int my = cy + (int)lround((r * 0.76f) * sin(minuteA * PI / 180.0f));
   int sx = cx + (int)lround((r * 0.86f) * cos(secondA * PI / 180.0f));
   int sy = cy + (int)lround((r * 0.86f) * sin(secondA * PI / 180.0f));
-  drawThickLine(d, cx, cy, hx, hy, 15);
+  // Wskazowka godzinowa: grubosc prowadzona prostopadle do jej osi,
+  // aby pozostawala jednakowa rowniez przy pionowym ustawieniu (12/6).
+  drawThickRadialTick(d, cx, cy, hx, hy, 15);
   // Wskazowka minutowa: grubosc prowadzona prostopadle do jej osi,
   // aby pozostawala jednakowa rowniez przy pionowym ustawieniu (12/6).
   drawThickRadialTick(d, cx, cy, mx, my, 7);

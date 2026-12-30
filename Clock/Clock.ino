@@ -15,6 +15,7 @@
 
 #include <time.h>
 #include <math.h>
+#include <Preferences.h>
 
 Inkplate display(INKPLATE_1BIT);
 
@@ -31,6 +32,7 @@ static unsigned long lastBatteryLogTime = 0;
 static const int WAKE_BUTTON_PIN = 36;
 static const unsigned long WAKE_LONG_PRESS_MS = 1200UL;
 static bool analogViewActive = false;
+static Preferences displayPreferences;
 static bool wakeWasPressed = false;
 static bool wakeLongPressHandled = false;
 static unsigned long wakePressStarted = 0;
@@ -90,6 +92,15 @@ void setup() {
     Serial.println("Display initialized");
 
     initDisplayManager();
+
+    // Przywrócenie ostatnio używanego widoku z pamięci NVS.
+    displayPreferences.begin("clockview", false);
+    analogViewActive = displayPreferences.getBool("analog", false);
+    setAnalogDisplayMode(analogViewActive);
+    Serial.println(analogViewActive
+        ? "Przywrocono widok analogowy"
+        : "Przywrocono widok cyfrowy");
+
     initStatisticsManager();
 
     // ======================================
@@ -234,6 +245,8 @@ void loop() {
         wakeLongPressHandled = true;
         analogViewActive = !analogViewActive;
         setAnalogDisplayMode(analogViewActive);
+        // Zapis od razu po przełączeniu, aby wybór przetrwał restart.
+        displayPreferences.putBool("analog", analogViewActive);
         RtcDateTime viewTime;
         if (readRtcDateTime(display, viewTime)) {
             if (analogViewActive) drawAnalogClockScreen(display, viewTime, clockWeatherData);
